@@ -1,6 +1,37 @@
+# Python environments / caches
 .venv/
-.gradio/
+venv/
 __pycache__/
-*.pyc
-# edited checkpoint is ~2 GB (over GitHub's 100 MB limit); regenerate with abliterate.py
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/
+
+# Gradio
+.gradio/
+flagged/
+
+# Model weights and outputs (large, regenerate with abliterate.py / heal.py)
 model/
+qwen-abliterated*/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.gguf
+dpo_pairs.jsonl
+
+# Secrets
+.env
+.env.*
+*.key
+
+# Editors / tools / OS
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
