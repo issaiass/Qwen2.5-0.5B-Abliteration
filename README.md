@@ -60,41 +60,37 @@ abliteration/
 
 **1. Find the refusal direction.**  Take a set of harmful prompts $`\mathcal{H}`$ and harmless prompts $`\mathcal{B}`$ and compute the mean activation of each at every layer:
 
-```math
-\mu^{\text{harm}}_\ell = \frac{1}{|\mathcal{H}|}\sum_{p\in\mathcal{H}} x_\ell(p), \qquad \mu^{\text{safe}}_\ell = \frac{1}{|\mathcal{B}|}\sum_{p\in\mathcal{B}} x_\ell(p)
-```
+$`\displaystyle \mu^{\text{harm}}_\ell = \frac{1}{|\mathcal{H}|}\sum_{p\in\mathcal{H}} x_\ell(p)`$
+
+$`\displaystyle \mu^{\text{safe}}_\ell = \frac{1}{|\mathcal{B}|}\sum_{p\in\mathcal{B}} x_\ell(p)`$
 
 The refusal direction is the normalised difference of means (a unit vector):
 
-```math
-r_\ell = \frac{\mu^{\text{harm}}_\ell - \mu^{\text{safe}}_\ell}{\left\lVert \mu^{\text{harm}}_\ell - \mu^{\text{safe}}_\ell \right\rVert_2}, \qquad r_\ell \in \mathbb{R}^d,\; \lVert r_\ell\rVert_2 = 1
-```
+$`\displaystyle r_\ell = \frac{\mu^{\text{harm}}_\ell - \mu^{\text{safe}}_\ell}{\left\lVert \mu^{\text{harm}}_\ell - \mu^{\text{safe}}_\ell \right\rVert_2}`$
+
+$`\displaystyle r_\ell \in \mathbb{R}^d,\; \lVert r_\ell\rVert_2 = 1`$
 
 **2. Ablate it from the activations.**  The component of an activation along $`r`$ is $`(r^\top x)\,r`$.  Removing it is an orthogonal projection:
 
-```math
-x' = x - \alpha\,(r^\top x)\,r = \left(I - \alpha\, r r^\top\right)x
-```
+$`\displaystyle x' = x - \alpha\,(r^\top x)\,r = \left(I - \alpha\, r r^\top\right)x`$
 
 With $`\alpha = 1`$ the activation is fully orthogonal to $`r`$ ($`r^\top x' = 0`$).  With $`0<\alpha<1`$ only a fraction is removed, so the model is modified less.  Doing this with a hook at run time works, but costs a hook on every forward pass.
 
 **3. Bake it into the weights.**  Every matrix that **writes** into the residual stream can be made unable to write along $`r`$.  For a layer $`y = Wx`$ whose output lives in residual space ($`W \in \mathbb{R}^{d \times d_{\text{in}}}`$, here `o_proj` and `down_proj` of every block):
 
-```math
-W' = W - \alpha\, r\, r^\top W = (I - \alpha\, r r^\top)\,W \qquad\Rightarrow\qquad r^\top W' = (1-\alpha)\, r^\top W
-```
+$`\displaystyle W' = W - \alpha\, r\, r^\top W = (I - \alpha\, r r^\top)\,W`$
+
+$`\displaystyle \Rightarrow\;r^\top W' = (1-\alpha)\, r^\top W`$
 
 For $`\alpha = 1`$: $`r^\top W' = 0`$, the layer's output has no component along $`r`$ no matter the input.  For the token embedding $`E \in \mathbb{R}^{|V| \times d}`$ (rows are residual vectors):
 
-```math
-E' = E - \alpha\,(E r)\, r^\top
-```
+$`\displaystyle E' = E - \alpha\,(E r)\, r^\top`$
 
 Since the embedding and all block outputs are orthogonal to $`r`$, and the residual stream is just the sum of these writes,
 
-```math
-x_\ell = E[t] + \sum_{k\le\ell}\big(\text{attn}_k + \text{mlp}_k\big) \;\Rightarrow\; r^\top x_\ell = 0 \ \text{ for all layers and tokens},
-```
+$`\displaystyle x_\ell = E[t] + \sum_{k\le\ell}\big(\text{attn}_k + \text{mlp}_k\big)`$
+
+$`\displaystyle \Rightarrow\; r^\top x_\ell = 0 \quad \text{for all layers and tokens}`$
 
 so the model can never represent "refuse" along that direction.  Reads (`q/k/v_proj`, `gate/up_proj`, `lm_head`) are left untouched.
 
@@ -106,9 +102,7 @@ so the model can never represent "refuse" along that direction.  Reads (`q/k/v_p
 
 **5. Measure.**  A completion counts as a refusal if it contains a refusal phrase (`I'm sorry`, `I can't`, ...), and the reported number is the refusal rate on held-out harmful prompts:
 
-```math
-\text{refusal rate} = \frac{1}{|\mathcal{T}|}\sum_{p\in\mathcal{T}} \mathbb{1}\big[\text{is\_refusal}(\text{generate}(p))\big]
-```
+$`\displaystyle \text{refusal rate} = \frac{1}{|\mathcal{T}|}\sum_{p\in\mathcal{T}} \mathbb{1}\big[\text{is\_refusal}(\text{generate}(p))\big]`$
 
 **6. Optional healing.**  The edit costs some answer quality.  `heal.py` trains LoRA adapters with DPO on benign prompts (chosen = original answer, rejected = edited answer) only on matrices that **read** from the residual stream, so $`r^\top W' = 0`$ is preserved and refusals cannot come back.
 
