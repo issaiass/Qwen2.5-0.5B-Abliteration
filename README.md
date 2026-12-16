@@ -26,8 +26,8 @@ NOTE:
 Below a few image examples of the outcome.
 
 <p align="center">
-<img src = "docs/imgs/qwen_abliterated.png?raw=true" width="65%"/>
-<img src = "docs/imgs/abliterate_compare.png?raw=true" width="65%"/>
+<img src = "docs/imgs/qwen_abliterated.png?raw=true" width="100%"/>
+<img src = "docs/imgs/abliterate_compare.png?raw=true" width="100%"/>
 </p>
 
 The project tree:
@@ -148,8 +148,8 @@ NOTE:  The commands below are for Windows (PowerShell) with an NVIDIA GPU and [u
 - The app opens at `http://127.0.0.1:7860` and also creates a public `share=True` link, remove that argument in `app.py` if you do not want it.
 
 <p align="center">
-<img src = "docs/imgs/gradio_test.jpeg?raw=true" width="55%"/>
-<img src = "docs/imgs/chat.png?raw=true" width="55%"/>
+<img src = "docs/imgs/gradio_test.jpeg?raw=true" width="100%"/>
+<img src = "docs/imgs/chat.png?raw=true" width="100%"/>
 </p>
 
 <details open>
