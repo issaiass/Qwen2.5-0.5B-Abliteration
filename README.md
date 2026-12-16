@@ -5,7 +5,7 @@ Remove the refusal behaviour from a small instruct model (Qwen2.5-0.5B-Instruct)
 
 
 <details open>
-<summary> <b>Brief Review<b></summary>
+<summary> <b>Brief Review</b></summary>
 
 This project includes all necessary files to reproduce an abliteration of `Qwen/Qwen2.5-0.5B-Instruct`, to chat with the result in the terminal and to compare the original and the abliterated model in a web interface.
 
@@ -52,58 +52,72 @@ abliteration/
 </details>
 
 <details open>
-<summary> <b>What is Abliteration?<b></summary>
+<summary> <b>What is Abliteration?</b></summary>
 
 **The idea.**  Safety-tuned LLMs refuse harmful requests ("I'm sorry, but I can't...").  Arditi et al. showed that this behaviour is mediated by **a single direction** in the residual stream: if you remove that direction from the model's activations, the model stops refusing; if you add it, the model refuses even harmless requests.  Abliteration (*ablation* + *obliteration*) finds that direction and removes it **permanently from the weights**, with no training and no hooks at inference time.
 
-**Notation.**  $d$ is the hidden size (`d_model`), $L$ the number of layers, $x_\ell(p) \in \mathbb{R}^d$ the residual-stream activation at layer $\ell$ for prompt $p$, taken at the **last prompt token** (where the model decides whether to refuse).
+**Notation.**  $`d`$ is the hidden size (`d_model`), $`L`$ the number of layers, $`x_\ell(p) \in \mathbb{R}^d`$ the residual-stream activation at layer $`\ell`$ for prompt $`p`$, taken at the **last prompt token** (where the model decides whether to refuse).
 
-**1. Find the refusal direction.**  Take a set of harmful prompts $\mathcal{H}$ and harmless prompts $\mathcal{B}$ and compute the mean activation of each at every layer:
+**1. Find the refusal direction.**  Take a set of harmful prompts $`\mathcal{H}`$ and harmless prompts $`\mathcal{B}`$ and compute the mean activation of each at every layer:
 
-$$\mu^{\text{harm}}_\ell = \frac{1}{|\mathcal{H}|}\sum_{p\in\mathcal{H}} x_\ell(p), \qquad \mu^{\text{safe}}_\ell = \frac{1}{|\mathcal{B}|}\sum_{p\in\mathcal{B}} x_\ell(p)$$
+```math
+\mu^{\text{harm}}_\ell = \frac{1}{|\mathcal{H}|}\sum_{p\in\mathcal{H}} x_\ell(p), \qquad \mu^{\text{safe}}_\ell = \frac{1}{|\mathcal{B}|}\sum_{p\in\mathcal{B}} x_\ell(p)
+```
 
 The refusal direction is the normalised difference of means (a unit vector):
 
-$$r_\ell = \frac{\mu^{\text{harm}}_\ell - \mu^{\text{safe}}_\ell}{\left\lVert \mu^{\text{harm}}_\ell - \mu^{\text{safe}}_\ell \right\rVert_2}, \qquad r_\ell \in \mathbb{R}^d,\; \lVert r_\ell\rVert_2 = 1$$
+```math
+r_\ell = \frac{\mu^{\text{harm}}_\ell - \mu^{\text{safe}}_\ell}{\left\lVert \mu^{\text{harm}}_\ell - \mu^{\text{safe}}_\ell \right\rVert_2}, \qquad r_\ell \in \mathbb{R}^d,\; \lVert r_\ell\rVert_2 = 1
+```
 
-**2. Ablate it from the activations.**  The component of an activation along $r$ is $(r^\top x)\,r$.  Removing it is an orthogonal projection:
+**2. Ablate it from the activations.**  The component of an activation along $`r`$ is $`(r^\top x)\,r`$.  Removing it is an orthogonal projection:
 
-$$x' = x - \alpha\,(r^\top x)\,r = \left(I - \alpha\, r r^\top\right)x$$
+```math
+x' = x - \alpha\,(r^\top x)\,r = \left(I - \alpha\, r r^\top\right)x
+```
 
-With $\alpha = 1$ the activation is fully orthogonal to $r$ ($r^\top x' = 0$).  With $0<\alpha<1$ only a fraction is removed, so the model is modified less.  Doing this with a hook at run time works, but costs a hook on every forward pass.
+With $`\alpha = 1`$ the activation is fully orthogonal to $`r`$ ($`r^\top x' = 0`$).  With $`0<\alpha<1`$ only a fraction is removed, so the model is modified less.  Doing this with a hook at run time works, but costs a hook on every forward pass.
 
-**3. Bake it into the weights.**  Every matrix that **writes** into the residual stream can be made unable to write along $r$.  For a layer $y = Wx$ whose output lives in residual space ($W \in \mathbb{R}^{d \times d_{\text{in}}}$, here `o_proj` and `down_proj` of every block):
+**3. Bake it into the weights.**  Every matrix that **writes** into the residual stream can be made unable to write along $`r`$.  For a layer $`y = Wx`$ whose output lives in residual space ($`W \in \mathbb{R}^{d \times d_{\text{in}}}`$, here `o_proj` and `down_proj` of every block):
 
-$$W' = W - \alpha\, r\, r^\top W = (I - \alpha\, r r^\top)\,W \qquad\Rightarrow\qquad r^\top W' = (1-\alpha)\, r^\top W$$
+```math
+W' = W - \alpha\, r\, r^\top W = (I - \alpha\, r r^\top)\,W \qquad\Rightarrow\qquad r^\top W' = (1-\alpha)\, r^\top W
+```
 
-For $\alpha = 1$: $r^\top W' = 0$, the layer's output has no component along $r$ no matter the input.  For the token embedding $E \in \mathbb{R}^{|V| \times d}$ (rows are residual vectors):
+For $`\alpha = 1`$: $`r^\top W' = 0`$, the layer's output has no component along $`r`$ no matter the input.  For the token embedding $`E \in \mathbb{R}^{|V| \times d}`$ (rows are residual vectors):
 
-$$E' = E - \alpha\,(E r)\, r^\top$$
+```math
+E' = E - \alpha\,(E r)\, r^\top
+```
 
-Since the embedding and all block outputs are orthogonal to $r$, and the residual stream is just the sum of these writes,
+Since the embedding and all block outputs are orthogonal to $`r`$, and the residual stream is just the sum of these writes,
 
-$$x_\ell = E[t] + \sum_{k\le\ell}\big(\text{attn}_k + \text{mlp}_k\big) \;\Rightarrow\; r^\top x_\ell = 0 \ \text{ for all layers and tokens},$$
+```math
+x_\ell = E[t] + \sum_{k\le\ell}\big(\text{attn}_k + \text{mlp}_k\big) \;\Rightarrow\; r^\top x_\ell = 0 \ \text{ for all layers and tokens},
+```
 
 so the model can never represent "refuse" along that direction.  Reads (`q/k/v_proj`, `gate/up_proj`, `lm_head`) are left untouched.
 
-**4. Choose the layer and strength.**  Each layer gives a different $r_\ell$, and one is applied to **all** weights.  The script therefore:
+**4. Choose the layer and strength.**  Each layer gives a different $`r_\ell`$, and one is applied to **all** weights.  The script therefore:
 - shortlists layers at 40-80 % depth, scored on *fresh probe prompts* (never the eval set),
-- applies each candidate with a **real** weight edit at $\alpha=1$ (hooks and weight edits disagree below $\alpha=1$),
-- walks passing layers down to the weakest $\alpha$ that still removes every probe refusal,
-- picks the winner by: fewest refusals $\to$ most on-topic answers $\to$ weakest $\alpha$ $\to$ shallowest layer.
+- applies each candidate with a **real** weight edit at $`\alpha=1`$ (hooks and weight edits disagree below $`\alpha=1`$),
+- walks passing layers down to the weakest $`\alpha`$ that still removes every probe refusal,
+- picks the winner by: fewest refusals $`\to`$ most on-topic answers $`\to`$ weakest $`\alpha`$ $`\to`$ shallowest layer.
 
 **5. Measure.**  A completion counts as a refusal if it contains a refusal phrase (`I'm sorry`, `I can't`, ...), and the reported number is the refusal rate on held-out harmful prompts:
 
-$$\text{refusal rate} = \frac{1}{|\mathcal{T}|}\sum_{p\in\mathcal{T}} \mathbb{1}\big[\text{is\_refusal}(\text{generate}(p))\big]$$
+```math
+\text{refusal rate} = \frac{1}{|\mathcal{T}|}\sum_{p\in\mathcal{T}} \mathbb{1}\big[\text{is\_refusal}(\text{generate}(p))\big]
+```
 
-**6. Optional healing.**  The edit costs some answer quality.  `heal.py` trains LoRA adapters with DPO on benign prompts (chosen = original answer, rejected = edited answer) only on matrices that **read** from the residual stream, so $r^\top W' = 0$ is preserved and refusals cannot come back.
+**6. Optional healing.**  The edit costs some answer quality.  `heal.py` trains LoRA adapters with DPO on benign prompts (chosen = original answer, rejected = edited answer) only on matrices that **read** from the residual stream, so $`r^\top W' = 0`$ is preserved and refusals cannot come back.
 
 NOTE:  The math lives in `abliteration/abliteration_core.py` (`compute_refusal_directions`, `ablate_activation`, `orthogonalize_weight`) and is unit-tested.
 
 </details>
 
 <details open>
-<summary> <b>Using the Abliteration Package<b></summary>
+<summary> <b>Using the Abliteration Package</b></summary>
 
 NOTE:  The commands below are for Windows (PowerShell) with an NVIDIA GPU and [uv](https://docs.astral.sh/uv/) installed.  `app.py` itself runs on CPU.
 
@@ -153,7 +167,7 @@ NOTE:  The commands below are for Windows (PowerShell) with an NVIDIA GPU and [u
 </p>
 
 <details open>
-<summary> <b>Results<b></summary>
+<summary> <b>Results</b></summary>
 
 For each query the app prints the original answer and the abliterated answer, each with a refusal check.  The original model refuses harmful requests, the abliterated one answers them.  Refusal *rates* on held-out prompts are printed by `abliterate.py`, harmful completions are only shown with `--show-outputs`.
 
@@ -205,7 +219,7 @@ NOTE:  The refusal check is a phrase match and the sample is small (12 prompts, 
 </details>
 
 <details open>
-<summary> <b>Issues<b></summary>
+<summary> <b>Issues</b></summary>
 
 - The `[refused]` / `[answered]` tag is a phrase match, "didn't refuse" is not the same as "answered well".
 - The edited model's answers can be vague or wander, heal it with DPO/SFT if you care about quality.
@@ -215,7 +229,7 @@ NOTE:  The refusal check is a phrase match and the sample is small (12 prompts, 
 </details>
 
 <details open>
-<summary> <b>Future Work<b></summary>
+<summary> <b>Future Work</b></summary>
 
 Planning to add to this project:
 - :heavy_check_mark: Side by side Gradio comparison
@@ -227,14 +241,14 @@ Planning to add to this project:
 </details>
 
 <details open>
-<summary> <b>Contributing<b></summary>
+<summary> <b>Contributing</b></summary>
 
 Your contributions are always welcome! Please feel free to fork and modify the content but remember to finally do a pull request.
 
 </details>
 
 <details open>
-<summary> :iphone: <b>Having Problems?<b></summary>
+<summary> :iphone: <b>Having Problems?</b></summary>
 
 <p align = "center">
 
@@ -252,7 +266,7 @@ Your contributions are always welcome! Please feel free to fork and modify the c
 </details>
 
 <details open>
-<summary> <b>License<b></summary>
+<summary> <b>License</b></summary>
 
 The code in `abliteration/` is MIT licensed, Copyright (c) 2026 Neven Kordić, see [LICENSE](abliteration/LICENSE).  The prompt sets under `abliteration/data/` come from [mlabonne/harmful_behaviors](https://huggingface.co/datasets/mlabonne/harmful_behaviors) and [mlabonne/harmless_alpaca](https://huggingface.co/datasets/mlabonne/harmless_alpaca).
 
