@@ -1,0 +1,3 @@
+[submodule "abliteration"]
+	path = abliteration
+	url = https://github.com/nevenkordic/abliteration.git
